@@ -259,9 +259,9 @@ function addParticles(x, y, color, count=8, speed=3) {
 function updateParticles() {
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
-    p.x += p.vx; p.y += p.vy;
-    p.vy += 0.1;
-    p.life -= 0.03;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += 0.1 * dt;
+    p.life -= 0.03 * dt;
     if (p.life <= 0) particles.splice(i, 1);
   }
 }
@@ -341,6 +341,12 @@ let lives = 3;
 let camera = { x: 0, y: 0 };
 let shakeTimer = 0;
 let levelTimer = 0;
+
+// Delta time for consistent speed across devices
+const TARGET_FPS = 60;
+const TARGET_DT = 1000 / TARGET_FPS; // 16.67ms
+let lastFrameTime = 0;
+let dt = 1; // delta multiplier: 1.0 = perfect 60fps
 
 // Player
 let player = {
@@ -439,11 +445,11 @@ function rectOverlap(a, b) {
 function update() {
   if (state !== 'playing') return;
 
-  // Player movement
-  if (inputLeft()) { player.vx -= MOVE_SPEED * 0.3; player.facing = -1; }
-  if (inputRight()) { player.vx += MOVE_SPEED * 0.3; player.facing = 1; }
+  // Player movement (dt-scaled)
+  if (inputLeft()) { player.vx -= MOVE_SPEED * 0.3 * dt; player.facing = -1; }
+  if (inputRight()) { player.vx += MOVE_SPEED * 0.3 * dt; player.facing = 1; }
 
-  player.vx *= FRICTION;
+  player.vx *= Math.pow(FRICTION, dt);
   if (Math.abs(player.vx) < 0.1) player.vx = 0;
   player.vx = Math.max(-MOVE_SPEED, Math.min(MOVE_SPEED, player.vx));
 
@@ -458,14 +464,14 @@ function update() {
   if (!inputJump()) player.jumpHeld = false;
 
   // Variable jump height
-  if (player.vy < -3 && !inputJump()) player.vy *= 0.85;
+  if (player.vy < -3 && !inputJump()) player.vy *= Math.pow(0.85, dt);
 
   // Gravity
-  player.vy += GRAVITY;
+  player.vy += GRAVITY * dt;
   if (player.vy > 12) player.vy = 12;
 
-  // Move X
-  player.x += player.vx;
+  // Move X (dt-scaled)
+  player.x += player.vx * dt;
   player.onGround = false;
 
   // X collision
@@ -484,8 +490,8 @@ function update() {
     }
   }
 
-  // Move Y
-  player.y += player.vy;
+  // Move Y (dt-scaled)
+  player.y += player.vy * dt;
 
   const pLeft2 = Math.floor(player.x / TILE);
   const pRight2 = Math.floor((player.x + player.w - 1) / TILE);
@@ -517,11 +523,11 @@ function update() {
   }
 
   // Invincibility timer
-  if (player.invincible > 0) player.invincible--;
+  if (player.invincible > 0) player.invincible -= dt;
 
   // Animation
   if (Math.abs(player.vx) > 0.5 && player.onGround) {
-    player.animTimer++;
+    player.animTimer += dt;
     if (player.animTimer > 6) { player.animTimer = 0; player.animFrame = (player.animFrame + 1) % 4; }
   } else {
     player.animFrame = 0;
@@ -545,8 +551,8 @@ function update() {
   // Enemies
   enemies.forEach(enemy => {
     if (!enemy.alive) return;
-    enemy.animTimer++;
-    enemy.x += enemy.vx;
+    enemy.animTimer += dt;
+    enemy.x += enemy.vx * dt;
 
     // Patrol
     if (Math.abs(enemy.x - enemy.startX) > enemy.range) enemy.vx *= -1;
@@ -598,11 +604,11 @@ function update() {
 
   // Camera
   const targetX = player.x - W / 2 + player.w / 2;
-  camera.x += (targetX - camera.x) * 0.1;
+  camera.x += (targetX - camera.x) * (1 - Math.pow(0.9, dt));
   camera.x = Math.max(0, Math.min(camera.x, levelWidth * TILE - W));
 
   // Shake
-  if (shakeTimer > 0) shakeTimer--;
+  if (shakeTimer > 0) shakeTimer -= dt;
 
   updateParticles();
 }
@@ -967,8 +973,16 @@ function showWin() {
 // Hide mobile controls initially (we're on start screen)
 setMobileControlsVisible(false);
 
-// Game loop
-function gameLoop() {
+// Game loop with delta time
+function gameLoop(timestamp) {
+  if (lastFrameTime === 0) lastFrameTime = timestamp;
+  const elapsed = timestamp - lastFrameTime;
+  lastFrameTime = timestamp;
+
+  // dt = how many "60fps frames" this real frame represents
+  // Clamp to avoid spiral of death on tab-switch or lag spikes
+  dt = Math.min(elapsed / TARGET_DT, 3);
+
   update();
   draw();
   requestAnimationFrame(gameLoop);
@@ -977,7 +991,7 @@ function gameLoop() {
 // Initial draw
 loadLevel(0);
 draw();
-gameLoop();
+requestAnimationFrame(gameLoop);
 </script>
 </body>
 </html>

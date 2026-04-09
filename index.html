@@ -91,7 +91,9 @@ canvas { display: block; }
   justify-content: space-between;
   padding: 0 20px;
   pointer-events: auto;
+  z-index: 10;
 }
+#mobileControls.hidden { display: none !important; }
 .mBtn {
   width: 60px; height: 60px;
   background: rgba(74,158,255,0.3);
@@ -108,8 +110,16 @@ canvas { display: block; }
 }
 .mBtn:active { background: rgba(74,158,255,0.6); }
 .mBtnGroup { display: flex; gap: 10px; }
-@media (max-width: 600px) or (pointer: coarse) {
-  #mobileControls { display: flex; }
+#ui.active { z-index: 100; }
+@media (max-width: 600px), (pointer: coarse) {
+  #mobileControls:not(.hidden) { display: flex; }
+  .overlay { padding: 24px 16px; max-width: 90vw; }
+  .overlay h1 { font-size: 26px; margin-bottom: 6px; }
+  .overlay h2 { font-size: 20px; margin-bottom: 4px; }
+  .overlay p { font-size: 14px; margin: 4px 0; }
+  .overlay .score-display { font-size: 28px; margin: 10px 0; }
+  .btn { padding: 14px 36px; font-size: 18px; -webkit-tap-highlight-color: rgba(74,158,255,0.3); touch-action: manipulation; }
+  .controls { font-size: 12px; }
 }
 </style>
 </head>
@@ -885,15 +895,24 @@ function draw() {
 }
 
 // UI Management
+const mobileCtrl = document.getElementById('mobileControls');
+
+function setMobileControlsVisible(visible) {
+  if (visible) mobileCtrl.classList.remove('hidden');
+  else mobileCtrl.classList.add('hidden');
+}
+
 function hideAll() {
   document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show'));
   document.getElementById('ui').classList.remove('active');
+  setMobileControlsVisible(true);
 }
 
 function showOverlay(id) {
   document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show'));
   document.getElementById(id).classList.add('show');
   document.getElementById('ui').classList.add('active');
+  setMobileControlsVisible(false);
 }
 
 function startGame() {
@@ -935,10 +954,18 @@ function showWin() {
   showOverlay('winScreen');
 }
 
-// Buttons
-document.getElementById('startBtn').addEventListener('click', startGame);
-document.getElementById('retryBtn').addEventListener('click', startGame);
-document.getElementById('replayBtn').addEventListener('click', startGame);
+// Buttons — support both click and touchend for WeChat WebView
+['startBtn', 'retryBtn', 'replayBtn'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('click', startGame);
+  el.addEventListener('touchend', function(e) {
+    e.preventDefault();
+    startGame();
+  });
+});
+
+// Hide mobile controls initially (we're on start screen)
+setMobileControlsVisible(false);
 
 // Game loop
 function gameLoop() {
